@@ -54,4 +54,12 @@ abstract final class FirestorePaths {
 
   static CollectionReference<Map<String, dynamic>> savingsGoals(String uid) =>
       userDoc(uid).collection('savings_goals');
+
+  static CollectionReference<Map<String, dynamic>> debts(String uid) =>
+      userDoc(uid).collection('debts');
+
+  static DocumentReference<Map<String, dynamic>> debtDoc(
+    String uid,
+    String debtId,
+  ) => debts(uid).doc(debtId);
 }

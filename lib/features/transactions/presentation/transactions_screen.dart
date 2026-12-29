@@ -25,6 +25,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final _searchCtrl = TextEditingController();
   String _searchQuery = '';
   String _typeFilter = 'all'; // all | expense | income | transfer
+  String _periodMode = 'month'; // month | 7d | 30d | quarter | custom
+  DateTimeRange? _customRange;
   String? _walletFilter;
   String? _categoryFilter;
 
@@ -126,13 +128,65 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
+  ({DateTime start, DateTime end})? get _activeDateRange {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return switch (_periodMode) {
+      '7d' => (start: today.subtract(const Duration(days: 6)), end: today),
+      '30d' => (start: today.subtract(const Duration(days: 29)), end: today),
+      'quarter' => (
+          start: DateTime(today.year, ((today.month - 1) ~/ 3) * 3 + 1, 1),
+          end: today,
+        ),
+      'custom' when _customRange != null => (
+          start: DateTime(
+            _customRange!.start.year,
+            _customRange!.start.month,
+            _customRange!.start.day,
+          ),
+          end: DateTime(
+            _customRange!.end.year,
+            _customRange!.end.month,
+            _customRange!.end.day,
+          ),
+        ),
+      _ => null,
+    };
+  }
+
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      initialDateRange: _customRange ??
+          DateTimeRange(
+            start: now.subtract(const Duration(days: 6)),
+            end: now,
+          ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _customRange = picked;
+        _periodMode = 'custom';
+      });
+    }
+  }
+
+  String _formatShortDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final theme = Theme.of(context);
     final selectedYm = ref.watch(selectedYearMonthProvider);
     final hideBalance = ref.watch(isBalanceHiddenProvider);
-    final txsAsync = ref.watch(monthTransactionsProvider);
+    final activeRange = _activeDateRange;
+    final txsAsync = activeRange == null
+        ? ref.watch(monthTransactionsProvider)
+        : ref.watch(rangeTransactionsProvider(activeRange));
     final wallets = ref.watch(activeWalletsProvider);
     final walletsMap = ref.watch(walletsMapProvider);
     final categoriesMap = ref.watch(categoriesMapProvider);
@@ -141,24 +195,38 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       appBar: AppBar(
         title: const Text('Sổ giao dịch'),
         actions: [
-          IconButton(
-            tooltip: 'Tháng trước',
-            onPressed: () =>
-                ref.read(selectedYearMonthProvider.notifier).previousMonth(),
-            icon: const Icon(Icons.chevron_left_rounded, size: 18),
-          ),
-          Center(
-            child: Text(
-              DateRangeHelper.formatYearMonthLabel(selectedYm),
-              style: theme.textTheme.labelLarge,
+          if (_periodMode == 'month') ...[
+            IconButton(
+              tooltip: 'Tháng trước',
+              onPressed: () =>
+                  ref.read(selectedYearMonthProvider.notifier).previousMonth(),
+              icon: const Icon(Icons.chevron_left_rounded, size: 18),
             ),
-          ),
-          IconButton(
-            tooltip: 'Tháng sau',
-            onPressed: () =>
-                ref.read(selectedYearMonthProvider.notifier).nextMonth(),
-            icon: const Icon(Icons.chevron_right_rounded, size: 18),
-          ),
+            Center(
+              child: Text(
+                DateRangeHelper.formatYearMonthLabel(selectedYm),
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Tháng sau',
+              onPressed: () =>
+                  ref.read(selectedYearMonthProvider.notifier).nextMonth(),
+              icon: const Icon(Icons.chevron_right_rounded, size: 18),
+            ),
+          ] else if (activeRange != null) ...[
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Text(
+                  '${_formatShortDate(activeRange.start)} – ${_formatShortDate(activeRange.end)}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(width: 4),
         ],
       ),
@@ -194,6 +262,42 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    SizedBox(
+                      height: 36,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          for (final item in const [
+                            ('month', 'Theo tháng'),
+                            ('7d', '7 ngày'),
+                            ('30d', '30 ngày'),
+                            ('quarter', 'Quý này'),
+                          ]) ...[
+                            ChoiceChip(
+                              label: Text(item.$2),
+                              selected: _periodMode == item.$1,
+                              onSelected: (_) =>
+                                  setState(() => _periodMode = item.$1),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          ActionChip(
+                            avatar: const Icon(Icons.date_range_rounded, size: 16),
+                            label: Text(
+                              _periodMode == 'custom' && _customRange != null
+                                  ? '${_formatShortDate(_customRange!.start)}-${_formatShortDate(_customRange!.end)}'
+                                  : 'Tùy chọn',
+                            ),
+                            backgroundColor: _periodMode == 'custom'
+                                ? theme.colorScheme.primary
+                                    .withValues(alpha: 0.14)
+                                : null,
+                            onPressed: _pickCustomRange,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     SizedBox(
                       height: 36,
                       child: ListView(
@@ -315,12 +419,25 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       return true;
                     }).toList();
 
-                    final totalIncome = filtered
-                        .where((t) => t.isIncome)
-                        .fold<int>(0, (s, t) => s + t.amount);
-                    final totalExpense = filtered
-                        .where((t) => t.isExpense)
-                        .fold<int>(0, (s, t) => s + t.amount);
+                    final hasFilter = _searchQuery.isNotEmpty ||
+                        _typeFilter != 'all' ||
+                        _walletFilter != null ||
+                        _categoryFilter != null;
+
+                    final monthlySummary = activeRange == null
+                        ? ref.watch(currentMonthlySummaryProvider).value
+                        : null;
+
+                    final totalIncome = !hasFilter && monthlySummary != null
+                        ? monthlySummary.totalIncome
+                        : filtered
+                            .where((t) => t.isIncome)
+                            .fold<int>(0, (s, t) => s + t.amount);
+                    final totalExpense = !hasFilter && monthlySummary != null
+                        ? monthlySummary.totalExpense
+                        : filtered
+                            .where((t) => t.isExpense)
+                            .fold<int>(0, (s, t) => s + t.amount);
                     final netFlow = totalIncome - totalExpense;
 
                     if (filtered.isEmpty) {

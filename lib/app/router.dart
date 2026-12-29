@@ -8,6 +8,7 @@ import 'package:quanlychitieu_app/features/auth/presentation/auth_screen.dart';
 import 'package:quanlychitieu_app/features/budgets/presentation/budgets_screen.dart';
 import 'package:quanlychitieu_app/features/categories/presentation/categories_screen.dart';
 import 'package:quanlychitieu_app/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:quanlychitieu_app/features/plan/presentation/debts_screen.dart';
 import 'package:quanlychitieu_app/features/plan/presentation/goals_screen.dart';
 import 'package:quanlychitieu_app/features/plan/presentation/recurring_screen.dart';
 import 'package:quanlychitieu_app/features/settings/presentation/plan_settings_screen.dart';
@@ -22,20 +23,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(refreshListenable.dispose);
 
   return GoRouter(
-    initialLocation: '/home',
+    initialLocation: '/splash',
     refreshListenable: refreshListenable,
     redirect: (context, state) {
       final authAsync = ref.read(authStateProvider);
-      if (authAsync.isLoading) return null;
+      final loc = state.matchedLocation;
+
+      if (authAsync.isLoading) {
+        return loc == '/splash' ? null : '/splash';
+      }
 
       final isLoggedIn = authAsync.value != null;
-      final onAuthPage = state.matchedLocation == '/auth';
-
-      if (!isLoggedIn && !onAuthPage) return '/auth';
-      if (isLoggedIn && onAuthPage) return '/home';
+      if (!isLoggedIn) {
+        return loc == '/auth' ? null : '/auth';
+      }
+      if (loc == '/auth' || loc == '/splash') {
+        return '/home';
+      }
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (_, _) => const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        ),
+      ),
       GoRoute(
         path: '/auth',
         builder: (_, _) => const AuthScreen(),
@@ -97,6 +110,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/recurring',
         builder: (_, _) => const RecurringScreen(),
+      ),
+      GoRoute(
+        path: '/debts',
+        builder: (_, _) => const DebtsScreen(),
       ),
     ],
   );

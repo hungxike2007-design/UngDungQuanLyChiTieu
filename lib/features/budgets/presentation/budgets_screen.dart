@@ -296,6 +296,12 @@ class _BudgetEditorSheetState extends ConsumerState<_BudgetEditorSheet> {
           .read(budgetRepositoryProvider)
           .saveBudget(uid, budget, isNew: !_isEditing);
       if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể lưu ngân sách: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

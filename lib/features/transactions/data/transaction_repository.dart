@@ -16,10 +16,41 @@ class TransactionRepository {
   Stream<List<TransactionModel>> watchByYearMonth(
     String uid,
     String yearMonth, {
-    int limit = 200,
+    int limit = 500,
   }) {
     return FirestorePaths.transactions(uid)
         .where('yearMonth', isEqualTo: yearMonth)
+        .orderBy('transactionDate', descending: true)
+        .limit(limit)
+        .snapshots(includeMetadataChanges: true)
+        .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
+  }
+
+  Stream<List<TransactionModel>> watchByDateRange(
+    String uid,
+    DateTime start,
+    DateTime end, {
+    int limit = 1000,
+  }) {
+    final normalizedStart = DateTime(start.year, start.month, start.day);
+    final normalizedEnd = DateTime(
+      end.year,
+      end.month,
+      end.day,
+      23,
+      59,
+      59,
+      999,
+    );
+    return FirestorePaths.transactions(uid)
+        .where(
+          'transactionDate',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(normalizedStart),
+        )
+        .where(
+          'transactionDate',
+          isLessThanOrEqualTo: Timestamp.fromDate(normalizedEnd),
+        )
         .orderBy('transactionDate', descending: true)
         .limit(limit)
         .snapshots(includeMetadataChanges: true)
@@ -62,13 +93,17 @@ class TransactionRepository {
         });
   }
 
-  Future<void> addTransaction(String uid, TransactionModel tx) async {
-    final batch = _db.batch();
+  void addTransactionToBatch(String uid, WriteBatch batch, TransactionModel tx) {
     batch.set(
       FirestorePaths.transactionDoc(uid, tx.id),
       tx.toMap(isNew: true),
     );
     _applyBatchDelta(uid, batch, TransactionDeltaCalculator.forCreate(tx));
+  }
+
+  Future<void> addTransaction(String uid, TransactionModel tx) async {
+    final batch = _db.batch();
+    addTransactionToBatch(uid, batch, tx);
     await batch.commit();
   }
 

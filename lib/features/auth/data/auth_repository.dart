@@ -106,6 +106,10 @@ class AuthRepository {
 
   Future<void> signOut() => _auth.signOut();
 
+  Future<void> sendPasswordResetEmail(String email) async {
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
   static String mapAuthError(Object error) {
     if (error is FirebaseAuthException) {
       return switch (error.code) {

@@ -1,8 +1,12 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:quanlychitieu_app/app/theme/app_colors.dart';
 import 'package:quanlychitieu_app/core/providers/app_providers.dart';
+import 'package:quanlychitieu_app/core/services/notification_service.dart';
 import 'package:quanlychitieu_app/features/auth/data/auth_repository.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -15,6 +19,7 @@ class PlanSettingsScreen extends ConsumerStatefulWidget {
 
 class _PlanSettingsScreenState extends ConsumerState<PlanSettingsScreen> {
   bool _isWorking = false;
+  bool _dailyReminderEnabled = false;
 
   Future<void> _reconcileBalances() async {
     final uid = ref.read(currentUidProvider);
@@ -54,9 +59,15 @@ class _PlanSettingsScreenState extends ConsumerState<PlanSettingsScreen> {
             walletsMap: ref.read(walletsMapProvider),
             categoriesMap: ref.read(categoriesMapProvider),
           );
+      final bytes = Uint8List.fromList(utf8.encode(csvContent));
+      final file = XFile.fromData(
+        bytes,
+        mimeType: 'text/csv',
+        name: 'bao_cao_chi_tieu.csv',
+      );
       await SharePlus.instance.share(
         ShareParams(
-          text: csvContent,
+          files: [file],
           subject: 'Báo cáo Quản lý Chi tiêu (CSV)',
         ),
       );
@@ -124,10 +135,29 @@ class _PlanSettingsScreenState extends ConsumerState<PlanSettingsScreen> {
             ),
             FilledButton(
               onPressed: () async {
+                final email = emailCtrl.text.trim();
+                final password = passCtrl.text;
+                final gmailRegex = RegExp(
+                  r'^[a-zA-Z0-9._%+-]+@gmail\.com$',
+                  caseSensitive: false,
+                );
+                if (!gmailRegex.hasMatch(email)) {
+                  setDialogState(
+                    () => errorMsg =
+                        'Email phải đúng định dạng @gmail.com (vd: ten@gmail.com)',
+                  );
+                  return;
+                }
+                if (password.length < 6) {
+                  setDialogState(
+                    () => errorMsg = 'Mật khẩu tối thiểu 6 ký tự.',
+                  );
+                  return;
+                }
                 try {
                   await ref.read(authRepositoryProvider).linkAnonymousWithEmail(
-                        email: emailCtrl.text,
-                        password: passCtrl.text,
+                        email: email,
+                        password: password,
                         displayName: nameCtrl.text.trim().isEmpty
                             ? 'Người dùng'
                             : nameCtrl.text,
@@ -319,6 +349,14 @@ class _PlanSettingsScreenState extends ConsumerState<PlanSettingsScreen> {
                       subtitle: 'Quỹ dự phòng, du lịch, mua sắm lớn',
                       onTap: () => context.push('/goals'),
                     ),
+                    const Divider(indent: 62),
+                    _NavTile(
+                      icon: Icons.handshake_outlined,
+                      color: const Color(0xFFD97706),
+                      title: 'Sổ nợ & Cho vay',
+                      subtitle: 'Theo dõi cho vay, đi vay & tất toán vào ví',
+                      onTap: () => context.push('/debts'),
+                    ),
                   ],
                 ),
               ),
@@ -401,6 +439,37 @@ class _PlanSettingsScreenState extends ConsumerState<PlanSettingsScreen> {
                       subtitle: Text('Ngày $firstDay hằng tháng'),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => _pickBillingStartDay(firstDay),
+                    ),
+                    const Divider(),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.notifications_active_outlined),
+                      title: const Text('Nhắc ghi chép hằng ngày (20:00)'),
+                      subtitle: const Text('Gửi thông báo nhắc nhập chi tiêu cuối ngày'),
+                      value: _dailyReminderEnabled,
+                      onChanged: (v) async {
+                        if (v) {
+                          final granted =
+                              await NotificationService.requestPermission();
+                          if (!granted) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Vui lòng cấp quyền thông báo cho ứng dụng.',
+                                  ),
+                                ),
+                              );
+                            }
+                            return;
+                          }
+                          await NotificationService.scheduleDailyReminder();
+                        } else {
+                          await NotificationService.cancelDailyReminder();
+                        }
+                        if (mounted) {
+                          setState(() => _dailyReminderEnabled = v);
+                        }
+                      },
                     ),
                   ],
                 ),

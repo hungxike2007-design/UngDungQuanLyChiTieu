@@ -7,6 +7,7 @@ import 'package:quanlychitieu_app/core/models/category_model.dart';
 import 'package:quanlychitieu_app/core/models/transaction_model.dart';
 import 'package:quanlychitieu_app/core/models/wallet_model.dart';
 import 'package:quanlychitieu_app/core/providers/app_providers.dart';
+import 'package:quanlychitieu_app/core/services/notification_service.dart';
 import 'package:quanlychitieu_app/core/utils/currency_formatter.dart';
 import 'package:quanlychitieu_app/core/utils/date_range_helper.dart';
 import 'package:quanlychitieu_app/core/utils/math_evaluator.dart';
@@ -303,9 +304,27 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
           _selectedToWalletId = picked;
         } else {
           _selectedWalletId = picked;
+          if (_selectedToWalletId == picked) {
+            _selectedToWalletId = null;
+          }
         }
       });
     }
+  }
+
+  String? _resolveWalletId(
+    List<WalletModel> wallets,
+    String? defaultWalletId,
+  ) {
+    if (_selectedWalletId != null &&
+        wallets.any((w) => w.id == _selectedWalletId)) {
+      return _selectedWalletId;
+    }
+    if (defaultWalletId != null &&
+        wallets.any((w) => w.id == defaultWalletId)) {
+      return defaultWalletId;
+    }
+    return wallets.firstOrNull?.id;
   }
 
   Future<void> _save(
@@ -323,7 +342,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       return;
     }
 
-    final walletId = _selectedWalletId ?? (wallets.isNotEmpty ? wallets.first.id : null);
+    final defaultWalletId =
+        ref.read(userProfileProvider).value?.defaultWalletId;
+    final walletId = _resolveWalletId(wallets, defaultWalletId);
     if (walletId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Chưa có ví khả dụng. Vui lòng tạo ví trước.')),
@@ -370,7 +391,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
           amount: amount,
           walletId: walletId,
           toWalletId: toWalletId,
+          clearToWalletId: _type != 'transfer',
           categoryId: categoryId,
+          clearCategoryId: _type == 'transfer',
           note: _noteCtrl.text.trim(),
           tags: _tags,
           transactionDate: _selectedDate,
@@ -398,6 +421,34 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
           .read(authRepositoryProvider)
           .updateSettings(uid, defaultWalletId: walletId);
 
+      // Kiểm tra cảnh báo ngân sách nếu vừa ghi khoản chi tiêu
+      if (_type == 'expense') {
+        final summary = ref.read(currentMonthlySummaryProvider).value;
+        final budgets = ref.read(budgetsProvider).value ?? const [];
+        final catsMap = ref.read(categoriesMapProvider);
+        for (final b in budgets) {
+          if (b.yearMonth != yearMonth && b.yearMonth != 'recurring') continue;
+          if (!b.isOverall && b.categoryId != categoryId) continue;
+          final baseSpent = b.isOverall
+              ? (summary?.totalExpense ?? 0)
+              : (summary?.expenseByCategory[b.categoryId] ?? 0);
+          final nextSpent = baseSpent + (_isEditing ? 0 : amount);
+          if (b.amountLimit > 0) {
+            final pct = ((nextSpent / b.amountLimit) * 100).round();
+            if (pct >= b.alertThreshold) {
+              NotificationService.showBudgetAlert(
+                budgetId: b.id,
+                label: b.isOverall
+                    ? 'Tổng chi tiêu tháng'
+                    : (catsMap[b.categoryId]?.name ?? 'Danh mục'),
+                percent: pct,
+                isExceeded: pct >= 100,
+              );
+            }
+          }
+        }
+      }
+
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
@@ -419,6 +470,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     try {
       await ref.read(transactionRepositoryProvider).deleteTransaction(uid, tx);
       if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể xóa giao dịch: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -433,10 +490,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final defaultWalletId =
         ref.watch(userProfileProvider).value?.defaultWalletId;
 
-    final activeWalletId = _selectedWalletId ??
-        (wallets.any((w) => w.id == defaultWalletId)
-            ? defaultWalletId
-            : wallets.firstOrNull?.id);
+    final activeWalletId = _resolveWalletId(wallets, defaultWalletId);
     final activeWallet =
         wallets.where((w) => w.id == activeWalletId).firstOrNull;
 
