@@ -89,8 +89,9 @@ class ReminderService {
     if (Platform.isAndroid) {
       final android = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
-      final granted = await android?.requestNotificationsPermission();
-      return granted ?? true;
+      final notifGranted = await android?.requestNotificationsPermission();
+      await android?.requestExactAlarmsPermission();
+      return notifGranted ?? true;
     }
     if (Platform.isIOS) {
       final ios = _plugin.resolvePlatformSpecificImplementation<
@@ -134,8 +135,27 @@ class ReminderService {
       }
     }
 
+    var scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
+    if (Platform.isAndroid) {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final canExact = await android?.canScheduleExactNotifications() ?? false;
+      if (!canExact) {
+        scheduleMode = AndroidScheduleMode.inexactAllowWhileIdle;
+      }
+    }
+
     for (final plan in plans) {
-      final scheduledTz = tz.TZDateTime.from(plan.scheduledAt, tz.local);
+      final d = plan.scheduledAt;
+      final scheduledTz = tz.TZDateTime(
+        tz.local,
+        d.year,
+        d.month,
+        d.day,
+        d.hour,
+        d.minute,
+        d.second,
+      );
       if (!scheduledTz.isAfter(tz.TZDateTime.now(tz.local))) continue;
 
       await _plugin.zonedSchedule(
@@ -144,10 +164,41 @@ class ReminderService {
         body: plan.body,
         scheduledDate: scheduledTz,
         notificationDetails: _detailsFor(plan.type),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: scheduleMode,
         payload: plan.payload,
       );
     }
+  }
+
+  /// Hẹn 1 thông báo thử sau 10 giây để kiểm tra lịch chạy nền trên điện thoại.
+  Future<void> scheduleTestIn10Seconds({required bool hideBalance}) async {
+    if (!isSupportedPlatform) return;
+    await init();
+    final granted = await requestPermission();
+    if (!granted) return;
+
+    var scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
+    if (Platform.isAndroid) {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final canExact = await android?.canScheduleExactNotifications() ?? false;
+      if (!canExact) {
+        scheduleMode = AndroidScheduleMode.inexactAllowWhileIdle;
+      }
+    }
+
+    final fireAt = tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
+    await _plugin.zonedSchedule(
+      id: 9998,
+      title: 'Kiểm tra hẹn giờ thành công!',
+      body: hideBalance
+          ? 'Thông báo hẹn giờ đã phát đúng thời điểm (đang bật Privacy Mode).'
+          : 'Hệ thống hẹn giờ thông báo đang hoạt động chính xác trên máy bạn.',
+      scheduledDate: fireAt,
+      notificationDetails: _detailsFor('daily_log'),
+      androidScheduleMode: scheduleMode,
+      payload: 'quick_add',
+    );
   }
 
   Future<void> showTestNotification({required bool hideBalance}) async {

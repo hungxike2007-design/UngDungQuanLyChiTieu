@@ -73,143 +73,116 @@ Future<void> triggerOneTapTemplate(
   );
 }
 
-class QuickTemplatesScreen extends ConsumerWidget {
+class QuickTemplatesScreen extends ConsumerStatefulWidget {
   const QuickTemplatesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final templatesAsync = ref.watch(quickTemplatesProvider);
-    final catMap = ref.watch(categoriesMapProvider);
-    final walletMap = ref.watch(walletsMapProvider);
-    final hideBalance = ref.watch(isBalanceHiddenProvider);
-    final colors = context.appColors;
+  ConsumerState<QuickTemplatesScreen> createState() =>
+      _QuickTemplatesScreenState();
+}
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mẫu chi tiêu nhanh'),
+class _QuickTemplatesScreenState extends ConsumerState<QuickTemplatesScreen> {
+  bool _isSelectionMode = false;
+  final Set<String> _selectedIds = <String>{};
+  bool _isDeletingMany = false;
+
+  void _enterSelectionMode([String? initialId]) {
+    setState(() {
+      _isSelectionMode = true;
+      if (initialId != null) _selectedIds.add(initialId);
+    });
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleSelection(String id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+        if (_selectedIds.isEmpty) {
+          _isSelectionMode = false;
+        }
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  void _toggleSelectAll(List<QuickTemplateModel> templates) {
+    final allIds = templates.map((t) => t.id).toSet();
+    setState(() {
+      if (_selectedIds.length == allIds.length && allIds.isNotEmpty) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(allIds);
+      }
+    });
+  }
+
+  Future<void> _confirmDeleteSelected(List<QuickTemplateModel> templates) async {
+    final validIds = templates
+        .where((t) => _selectedIds.contains(t.id))
+        .map((t) => t.id)
+        .toList();
+    if (validIds.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa nhiều mẫu chi tiêu'),
+        content: Text(
+          'Bạn có chắc chắn muốn xóa ${validIds.length} mẫu đã chọn không?',
+        ),
         actions: [
-          IconButton(
-            tooltip: 'Thêm mẫu gợi ý',
-            onPressed: () => _addStarterSuggestions(context, ref),
-            icon: const Icon(Icons.auto_awesome_outlined),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: context.appColors.expense,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Xóa (${validIds.length})'),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showQuickTemplateEditorSheet(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Tạo mẫu mới'),
-      ),
-      body: templatesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => ErrorStateView(message: 'Không tải được mẫu: $e'),
-        data: (templates) {
-          if (templates.isEmpty) {
-            return EmptyStateView(
-              icon: Icons.bolt_rounded,
-              title: 'Chưa có mẫu chi tiêu nhanh',
-              subtitle:
-                  'Tạo mẫu cho các khoản lặp lại hằng ngày như Cà phê, Ăn trưa, Đổ xăng để ghi nhận chỉ với 1 chạm.',
-              actionLabel: 'Thêm 4 mẫu gợi ý phổ biến',
-              onAction: () => _addStarterSuggestions(context, ref),
-            );
-          }
-
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-            itemCount: templates.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (_, index) {
-              final t = templates[index];
-              final cat = t.categoryId != null ? catMap[t.categoryId] : null;
-              final wallet = t.walletId != null ? walletMap[t.walletId] : null;
-              final iconKey = cat?.iconKey ?? t.iconKey;
-              final colorHex = cat?.colorHex ?? t.colorHex;
-
-              return Card(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => triggerOneTapTemplate(context, ref, t),
-                  onLongPress: () =>
-                      showQuickTemplateEditorSheet(context, existing: t),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        CategoryIconBadge(
-                          iconKey: iconKey,
-                          colorHex: colorHex,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                t.title,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                [
-                                  if (cat != null) cat.name,
-                                  if (wallet != null) wallet.name,
-                                  if (t.usageCount > 0)
-                                    'Đã dùng ${t.usageCount} lần',
-                                ].join(' • '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            AmountText(
-                              amount: t.isIncome ? t.amount : -t.amount,
-                              hidden: hideBalance,
-                              showPlusSign: true,
-                              color: t.isIncome ? colors.income : colors.expense,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 4),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 28,
-                                minHeight: 28,
-                              ),
-                              tooltip: 'Sửa mẫu',
-                              onPressed: () => showQuickTemplateEditorSheet(
-                                context,
-                                existing: t,
-                              ),
-                              icon: const Icon(
-                                Icons.edit_outlined,
-                                size: 18,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
     );
+    if (confirmed != true || !mounted) return;
+
+    final uid = ref.read(currentUidProvider);
+    if (uid == null) return;
+
+    setState(() => _isDeletingMany = true);
+    try {
+      await ref
+          .read(quickTemplateRepositoryProvider)
+          .deleteTemplates(uid, validIds);
+      if (!mounted) return;
+      _exitSelectionMode();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đã xóa ${validIds.length} mẫu chi tiêu nhanh.')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể xóa mẫu: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isDeletingMany = false);
+    }
   }
 
   Future<void> _addStarterSuggestions(
-    BuildContext context,
-    WidgetRef ref,
+    List<QuickTemplateModel> existingTemplates,
   ) async {
     final uid = ref.read(currentUidProvider);
     if (uid == null) return;
@@ -219,14 +192,266 @@ class QuickTemplatesScreen extends ConsumerWidget {
       wallets: wallets,
       categories: categories,
     );
+    final missing = QuickTemplateRepository.filterMissingStarterTemplates(
+      existing: existingTemplates,
+      starters: starters,
+    );
+
+    if (missing.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Tất cả mẫu gợi ý nhanh đã có sẵn, không thêm trùng.'),
+          ),
+        );
+      return;
+    }
+
     await ref
         .read(quickTemplateRepositoryProvider)
-        .addStarterTemplates(uid, starters);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đã thêm ${starters.length} mẫu gợi ý nhanh.')),
+        .addStarterTemplates(uid, missing);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Đã thêm ${missing.length} mẫu gợi ý nhanh mới.'),
+        ),
       );
-    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final templatesAsync = ref.watch(quickTemplatesProvider);
+    final templatesList = templatesAsync.value ?? const <QuickTemplateModel>[];
+    final catMap = ref.watch(categoriesMapProvider);
+    final walletMap = ref.watch(walletsMapProvider);
+    final hideBalance = ref.watch(isBalanceHiddenProvider);
+    final colors = context.appColors;
+    final theme = Theme.of(context);
+
+    final validSelectedCount =
+        templatesList.where((t) => _selectedIds.contains(t.id)).length;
+    final allSelected =
+        templatesList.isNotEmpty && validSelectedCount == templatesList.length;
+
+    return Scaffold(
+      appBar: _isSelectionMode
+          ? AppBar(
+              leading: IconButton(
+                tooltip: 'Hủy chọn',
+                onPressed: _isDeletingMany ? null : _exitSelectionMode,
+                icon: const Icon(Icons.close_rounded),
+              ),
+              title: Text('Đã chọn $validSelectedCount mẫu'),
+              actions: [
+                IconButton(
+                  tooltip: allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả',
+                  onPressed: _isDeletingMany
+                      ? null
+                      : () => _toggleSelectAll(templatesList),
+                  icon: Icon(
+                    allSelected
+                        ? Icons.deselect_rounded
+                        : Icons.select_all_rounded,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Xóa các mẫu đã chọn',
+                  onPressed: (_isDeletingMany || validSelectedCount == 0)
+                      ? null
+                      : () => _confirmDeleteSelected(templatesList),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: validSelectedCount > 0 ? colors.expense : null,
+                  ),
+                ),
+              ],
+            )
+          : AppBar(
+              title: const Text('Mẫu chi tiêu nhanh'),
+              actions: [
+                if (templatesList.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Chọn nhiều để xóa',
+                    onPressed: () => _enterSelectionMode(),
+                    icon: const Icon(Icons.checklist_rounded),
+                  ),
+                IconButton(
+                  tooltip: 'Thêm mẫu gợi ý (không trùng)',
+                  onPressed: () => _addStarterSuggestions(templatesList),
+                  icon: const Icon(Icons.auto_awesome_outlined),
+                ),
+              ],
+            ),
+      floatingActionButton: _isSelectionMode
+          ? (validSelectedCount > 0
+              ? FloatingActionButton.extended(
+                  backgroundColor: colors.expense,
+                  foregroundColor: Colors.white,
+                  onPressed: _isDeletingMany
+                      ? null
+                      : () => _confirmDeleteSelected(templatesList),
+                  icon: _isDeletingMany
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.delete_outline_rounded),
+                  label: Text('Xóa ($validSelectedCount)'),
+                )
+              : null)
+          : FloatingActionButton.extended(
+              onPressed: () => showQuickTemplateEditorSheet(context),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Tạo mẫu mới'),
+            ),
+      body: SafeArea(
+        top: false,
+        child: templatesAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => ErrorStateView(message: 'Không tải được mẫu: $e'),
+          data: (templates) {
+            if (templates.isEmpty) {
+              return EmptyStateView(
+                icon: Icons.bolt_rounded,
+                title: 'Chưa có mẫu chi tiêu nhanh',
+                subtitle:
+                    'Tạo mẫu cho các khoản lặp lại hằng ngày như Cà phê, Ăn trưa, Đổ xăng để ghi nhận chỉ với 1 chạm.',
+                actionLabel: 'Thêm 4 mẫu gợi ý phổ biến',
+                onAction: () => _addStarterSuggestions(templates),
+              );
+            }
+
+            return ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
+              itemCount: templates.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (_, index) {
+                final t = templates[index];
+                final cat = t.categoryId != null ? catMap[t.categoryId] : null;
+                final wallet =
+                    t.walletId != null ? walletMap[t.walletId] : null;
+                final iconKey = cat?.iconKey ?? t.iconKey;
+                final colorHex = cat?.colorHex ?? t.colorHex;
+                final isSelected = _selectedIds.contains(t.id);
+
+                return Card(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: isSelected
+                          ? theme.colorScheme.primary
+                          : colors.subtleBorder,
+                      width: isSelected ? 1.8 : 1,
+                    ),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      if (_isSelectionMode) {
+                        _toggleSelection(t.id);
+                      } else {
+                        triggerOneTapTemplate(context, ref, t);
+                      }
+                    },
+                    onLongPress: () {
+                      if (!_isSelectionMode) {
+                        _enterSelectionMode(t.id);
+                      } else {
+                        _toggleSelection(t.id);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          if (_isSelectionMode) ...[
+                            Checkbox(
+                              value: isSelected,
+                              onChanged: (_) => _toggleSelection(t.id),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          CategoryIconBadge(
+                            iconKey: iconKey,
+                            colorHex: colorHex,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  t.title,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  [
+                                    if (cat != null) cat.name,
+                                    if (wallet != null) wallet.name,
+                                    if (t.usageCount > 0)
+                                      'Đã dùng ${t.usageCount} lần',
+                                  ].join(' • '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              AmountText(
+                                amount: t.isIncome ? t.amount : -t.amount,
+                                hidden: hideBalance,
+                                showPlusSign: true,
+                                color:
+                                    t.isIncome ? colors.income : colors.expense,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              if (!_isSelectionMode) ...[
+                                const SizedBox(height: 4),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 28,
+                                  ),
+                                  tooltip: 'Sửa mẫu',
+                                  onPressed: () => showQuickTemplateEditorSheet(
+                                    context,
+                                    existing: t,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 18,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
   }
 }
 
@@ -335,126 +560,129 @@ class _QuickTemplateEditorSheetState
         ? _selectedCategoryId
         : (categories.isNotEmpty ? categories.first.id : null);
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(
-                  widget.existing != null
-                      ? 'Chỉnh sửa mẫu nhanh'
-                      : 'Tạo mẫu chi tiêu nhanh',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const Spacer(),
-                if (widget.existing != null)
-                  IconButton(
-                    tooltip: 'Xóa mẫu',
-                    onPressed: _isSaving ? null : _delete,
-                    icon: const Icon(Icons.delete_outline_rounded),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    widget.existing != null
+                        ? 'Chỉnh sửa mẫu nhanh'
+                        : 'Tạo mẫu chi tiêu nhanh',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'expense', label: Text('Chi tiêu')),
-                ButtonSegment(value: 'income', label: Text('Thu nhập')),
-              ],
-              selected: {_type},
-              onSelectionChanged: (v) {
-                setState(() {
-                  _type = v.first;
-                  _selectedCategoryId = null;
-                });
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _titleCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Tên mẫu',
-                hintText: 'VD: Cà phê sáng, Ăn trưa, Đổ xăng...',
+                  const Spacer(),
+                  if (widget.existing != null)
+                    IconButton(
+                      tooltip: 'Xóa mẫu',
+                      onPressed: _isSaving ? null : _delete,
+                      icon: const Icon(Icons.delete_outline_rounded),
+                    ),
+                ],
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _amountCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Số tiền (VND)',
-                hintText: 'VD: 35000',
+              const SizedBox(height: 12),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'expense', label: Text('Chi tiêu')),
+                  ButtonSegment(value: 'income', label: Text('Thu nhập')),
+                ],
+                selected: {_type},
+                onSelectionChanged: (v) {
+                  setState(() {
+                    _type = v.first;
+                    _selectedCategoryId = null;
+                  });
+                },
               ),
-            ),
-            const SizedBox(height: 12),
-            if (categories.isNotEmpty)
-              DropdownButtonFormField<String>(
-                initialValue: effectiveCatId,
-                decoration: const InputDecoration(labelText: 'Danh mục'),
-                items: categories
-                    .map(
-                      (c) => DropdownMenuItem(
-                        value: c.id,
-                        child: Row(
-                          children: [
-                            Icon(
-                              IconRegistry.getIcon(c.iconKey),
-                              size: 18,
-                              color: IconRegistry.parseColor(c.colorHex),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(c.name),
-                          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _titleCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Tên mẫu',
+                  hintText: 'VD: Cà phê sáng, Ăn trưa, Đổ xăng...',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _amountCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Số tiền (VND)',
+                  hintText: 'VD: 35000',
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (categories.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  initialValue: effectiveCatId,
+                  decoration: const InputDecoration(labelText: 'Danh mục'),
+                  items: categories
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c.id,
+                          child: Row(
+                            children: [
+                              Icon(
+                                IconRegistry.getIcon(c.iconKey),
+                                size: 18,
+                                color: IconRegistry.parseColor(c.colorHex),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(c.name),
+                            ],
+                          ),
                         ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => setState(() => _selectedCategoryId = v),
+                      )
+                      .toList(),
+                  onChanged: (v) => setState(() => _selectedCategoryId = v),
+                ),
+              const SizedBox(height: 12),
+              if (wallets.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  initialValue: effectiveWalletId,
+                  decoration: const InputDecoration(labelText: 'Ví mặc định'),
+                  items: wallets
+                      .map(
+                        (w) => DropdownMenuItem(
+                          value: w.id,
+                          child: Text(w.name),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setState(() => _selectedWalletId = v),
+                ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _noteCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Ghi chú (tùy chọn)',
+                  hintText: 'Để trống sẽ lấy theo tên mẫu',
+                ),
               ),
-            const SizedBox(height: 12),
-            if (wallets.isNotEmpty)
-              DropdownButtonFormField<String>(
-                initialValue: effectiveWalletId,
-                decoration: const InputDecoration(labelText: 'Ví mặc định'),
-                items: wallets
-                    .map(
-                      (w) => DropdownMenuItem(
-                        value: w.id,
-                        child: Text(w.name),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => setState(() => _selectedWalletId = v),
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: _isSaving
+                    ? null
+                    : () => _save(effectiveWalletId, effectiveCatId, categories),
+                child: Text(
+                  _isSaving
+                      ? 'Đang lưu...'
+                      : (widget.existing != null ? 'Cập nhật mẫu' : 'Lưu mẫu'),
+                ),
               ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Ghi chú (tùy chọn)',
-                hintText: 'Để trống sẽ lấy theo tên mẫu',
-              ),
-            ),
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: _isSaving
-                  ? null
-                  : () => _save(effectiveWalletId, effectiveCatId, categories),
-              child: Text(
-                _isSaving
-                    ? 'Đang lưu...'
-                    : (widget.existing != null ? 'Cập nhật mẫu' : 'Lưu mẫu'),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

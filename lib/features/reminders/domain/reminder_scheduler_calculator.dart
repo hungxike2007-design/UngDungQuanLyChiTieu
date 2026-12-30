@@ -54,7 +54,8 @@ abstract final class ReminderSchedulerCalculator {
         prefs.dailyHour,
         prefs.dailyMinute,
       );
-      if (hasLoggedToday || !target.isAfter(now)) {
+      final shouldSkipToday = prefs.skipIfLoggedToday && hasLoggedToday;
+      if (shouldSkipToday || !target.isAfter(now)) {
         target = target.add(const Duration(days: 1));
       }
       plans.add(

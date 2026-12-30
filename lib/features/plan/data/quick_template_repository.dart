@@ -62,8 +62,15 @@ class QuickTemplateRepository {
   }
 
   Future<void> deleteTemplate(String uid, String templateId) async {
+    await deleteTemplates(uid, [templateId]);
+  }
+
+  /// Xóa nhiều mẫu chi tiêu nhanh cùng lúc trong 1 lần ghi nguyên tử.
+  Future<void> deleteTemplates(String uid, Iterable<String> templateIds) async {
+    final ids = templateIds.where((id) => id.isNotEmpty).toSet();
+    if (ids.isEmpty) return;
     await FirestorePaths.userDoc(uid).update({
-      'quickTemplates.$templateId': FieldValue.delete(),
+      for (final id in ids) 'quickTemplates.$id': FieldValue.delete(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
@@ -184,6 +191,27 @@ class QuickTemplateRepository {
         colorHex: transportCat?.colorHex ?? '#0D9488',
       ),
     ];
+  }
+
+  /// Lọc danh sách mẫu gợi ý, loại bỏ các mẫu đã tồn tại (so khớp tên không phân biệt hoa thường + loại thu/chi).
+  static List<QuickTemplateModel> filterMissingStarterTemplates({
+    required List<QuickTemplateModel> existing,
+    required List<QuickTemplateModel> starters,
+  }) {
+    String keyOf(QuickTemplateModel t) =>
+        '${t.type}::${t.title.trim().toLowerCase()}';
+
+    final existingKeys = existing.map(keyOf).toSet();
+    final seenStarterKeys = <String>{};
+    final missing = <QuickTemplateModel>[];
+
+    for (final starter in starters) {
+      final key = keyOf(starter);
+      if (!existingKeys.contains(key) && seenStarterKeys.add(key)) {
+        missing.add(starter);
+      }
+    }
+    return missing;
   }
 
   Future<void> addStarterTemplates(

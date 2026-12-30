@@ -4,6 +4,7 @@ class ReminderPreferences {
     this.dailyEnabled = false,
     this.dailyHour = 21,
     this.dailyMinute = 0,
+    this.skipIfLoggedToday = true,
     this.recurringBillsEnabled = false,
     this.creditDueEnabled = false,
     this.daysBeforeDue = 2,
@@ -13,6 +14,7 @@ class ReminderPreferences {
   final bool dailyEnabled;
   final int dailyHour;
   final int dailyMinute;
+  final bool skipIfLoggedToday;
   final bool recurringBillsEnabled;
   final bool creditDueEnabled;
   final int daysBeforeDue;
@@ -30,6 +32,7 @@ class ReminderPreferences {
       dailyEnabled: (map['dailyEnabled'] as bool?) ?? false,
       dailyHour: ((map['dailyHour'] as num?)?.toInt() ?? 21).clamp(0, 23),
       dailyMinute: ((map['dailyMinute'] as num?)?.toInt() ?? 0).clamp(0, 59),
+      skipIfLoggedToday: (map['skipIfLoggedToday'] as bool?) ?? true,
       recurringBillsEnabled: (map['recurringBillsEnabled'] as bool?) ?? false,
       creditDueEnabled: (map['creditDueEnabled'] as bool?) ?? false,
       daysBeforeDue: ((map['daysBeforeDue'] as num?)?.toInt() ?? 2).clamp(1, 7),
@@ -42,6 +45,7 @@ class ReminderPreferences {
         'dailyEnabled': dailyEnabled,
         'dailyHour': dailyHour,
         'dailyMinute': dailyMinute,
+        'skipIfLoggedToday': skipIfLoggedToday,
         'recurringBillsEnabled': recurringBillsEnabled,
         'creditDueEnabled': creditDueEnabled,
         'daysBeforeDue': daysBeforeDue,
@@ -52,6 +56,7 @@ class ReminderPreferences {
     bool? dailyEnabled,
     int? dailyHour,
     int? dailyMinute,
+    bool? skipIfLoggedToday,
     bool? recurringBillsEnabled,
     bool? creditDueEnabled,
     int? daysBeforeDue,
@@ -61,6 +66,7 @@ class ReminderPreferences {
       dailyEnabled: dailyEnabled ?? this.dailyEnabled,
       dailyHour: dailyHour ?? this.dailyHour,
       dailyMinute: dailyMinute ?? this.dailyMinute,
+      skipIfLoggedToday: skipIfLoggedToday ?? this.skipIfLoggedToday,
       recurringBillsEnabled:
           recurringBillsEnabled ?? this.recurringBillsEnabled,
       creditDueEnabled: creditDueEnabled ?? this.creditDueEnabled,

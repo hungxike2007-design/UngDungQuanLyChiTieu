@@ -37,6 +37,25 @@ void main() {
       expect(plans.first.scheduledAt, DateTime(2026, 12, 31, 21, 0));
     });
 
+    test('still schedules for today when skipIfLoggedToday is false', () {
+      final now = DateTime(2026, 12, 30, 14, 0);
+      final plans = ReminderSchedulerCalculator.computePlans(
+        prefs: const ReminderPreferences(
+          dailyEnabled: true,
+          dailyHour: 21,
+          skipIfLoggedToday: false,
+        ),
+        now: now,
+        hasLoggedToday: true,
+        recurringRules: const [],
+        wallets: const [],
+        hideBalance: false,
+      );
+
+      expect(plans, hasLength(1));
+      expect(plans.first.scheduledAt, DateTime(2026, 12, 30, 21, 0));
+    });
+
     test('schedules recurring bill reminder N days before due date and respects Privacy Mode', () {
       final now = DateTime(2026, 12, 30, 10, 0);
       final rule = RecurringRuleModel(

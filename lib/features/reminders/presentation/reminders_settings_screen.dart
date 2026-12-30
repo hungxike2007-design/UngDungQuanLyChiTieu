@@ -172,6 +172,19 @@ class _RemindersSettingsScreenState
                           child: Text(prefs.dailyTimeFormatted),
                         ),
                       ),
+                      const Divider(indent: 56),
+                      SwitchListTile(
+                        secondary: const Icon(Icons.event_available_rounded),
+                        title: const Text('Bỏ qua nếu hôm nay đã ghi giao dịch'),
+                        subtitle: Text(
+                          hasLoggedToday && prefs.skipIfLoggedToday
+                              ? 'Hôm nay bạn đã có giao dịch nên lịch được dời sang ngày mai.'
+                              : 'Tắt mục này nếu muốn luôn nhắc đúng giờ mỗi ngày.',
+                        ),
+                        value: prefs.skipIfLoggedToday,
+                        onChanged: (v) =>
+                            _updatePrefs(prefs.copyWith(skipIfLoggedToday: v)),
+                      ),
                     ],
                   ],
                 ),
@@ -235,23 +248,52 @@ class _RemindersSettingsScreenState
               ),
               const SizedBox(height: 14),
 
-              // Test notification button
+              // Test notification buttons
               if (isSupported)
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await ReminderService.instance.showTestNotification(
-                      hideBalance: hideBalance,
-                    );
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Đã gửi thông báo thử trên thiết bị!'),
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.send_rounded, size: 18),
-                  label: const Text('Gửi thông báo thử ngay'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          await ReminderService.instance.showTestNotification(
+                            hideBalance: hideBalance,
+                          );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content:
+                                    Text('Đã gửi thông báo thử trên thiết bị!'),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.send_rounded, size: 18),
+                        label: const Text('Thử ngay'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: () async {
+                          await ReminderService.instance
+                              .scheduleTestIn10Seconds(
+                            hideBalance: hideBalance,
+                          );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Đã hẹn thông báo sau 10 giây! Bạn có thể thu nhỏ app để xem.',
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.timer_outlined, size: 18),
+                        label: const Text('Hẹn thử 10s'),
+                      ),
+                    ),
+                  ],
                 ),
 
               // Upcoming preview
