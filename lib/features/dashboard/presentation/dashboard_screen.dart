@@ -12,6 +12,7 @@ import 'package:quanlychitieu_app/core/widgets/amount_text.dart';
 import 'package:quanlychitieu_app/core/widgets/category_icon_badge.dart';
 import 'package:quanlychitieu_app/core/widgets/state_views.dart';
 import 'package:quanlychitieu_app/features/transactions/presentation/quick_add_sheet.dart';
+import 'package:quanlychitieu_app/features/transactions/presentation/smart_quick_input_sheet.dart';
 import 'package:quanlychitieu_app/features/transactions/presentation/widgets/transaction_tile.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -46,6 +47,22 @@ class DashboardScreen extends ConsumerWidget {
     final displayName = profile?.displayName ?? 'Bạn';
 
     return Scaffold(
+      floatingActionButton: FloatingActionButton(
+        heroTag: 'dashboard_voice_fab',
+        tooltip: 'Nhập nhanh bằng giọng nói',
+        onPressed: () async {
+          final draft = await showSmartQuickInputSheet(
+            context,
+            autoStartListening: true,
+          );
+          if (draft != null && context.mounted) {
+            await showQuickAddSheet(context, initialDraft: draft);
+          }
+        },
+        backgroundColor: theme.colorScheme.secondaryContainer,
+        foregroundColor: theme.colorScheme.onSecondaryContainer,
+        child: const Icon(Icons.mic_rounded),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

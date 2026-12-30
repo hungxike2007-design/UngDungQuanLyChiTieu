@@ -15,12 +15,15 @@ import 'package:quanlychitieu_app/core/utils/math_evaluator.dart';
 import 'package:quanlychitieu_app/core/widgets/category_icon_badge.dart';
 import 'package:quanlychitieu_app/core/widgets/custom_numpad.dart';
 import 'package:quanlychitieu_app/features/transactions/data/receipt_ocr_service.dart';
+import 'package:quanlychitieu_app/features/transactions/domain/smart_transaction_parser.dart';
+import 'package:quanlychitieu_app/features/transactions/presentation/smart_quick_input_sheet.dart';
 import 'package:uuid/uuid.dart';
 
 /// Mở modal Thêm / Sửa giao dịch nhanh (< 5 giây).
 Future<void> showQuickAddSheet(
   BuildContext context, {
   TransactionModel? initialTransaction,
+  SmartTransactionDraft? initialDraft,
   String initialType = 'expense',
 }) {
   return showModalBottomSheet<void>(
@@ -29,6 +32,7 @@ Future<void> showQuickAddSheet(
     useSafeArea: true,
     builder: (_) => QuickAddSheet(
       initialTransaction: initialTransaction,
+      initialDraft: initialDraft,
       initialType: initialType,
     ),
   );
@@ -38,10 +42,12 @@ class QuickAddSheet extends ConsumerStatefulWidget {
   const QuickAddSheet({
     super.key,
     this.initialTransaction,
+    this.initialDraft,
     this.initialType = 'expense',
   });
 
   final TransactionModel? initialTransaction;
+  final SmartTransactionDraft? initialDraft;
   final String initialType;
 
   @override
@@ -69,14 +75,17 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   void initState() {
     super.initState();
     final tx = widget.initialTransaction;
-    _type = tx?.type ?? widget.initialType;
-    _expression = tx != null ? tx.amount.toString() : '';
-    _selectedWalletId = tx?.walletId;
-    _selectedToWalletId = tx?.toWalletId;
-    _selectedCategoryId = tx?.categoryId;
-    _selectedDate = tx?.transactionDate ?? DateTime.now();
-    _noteCtrl = TextEditingController(text: tx?.note ?? '');
-    _tags = List<String>.from(tx?.tags ?? const []);
+    final draft = tx == null ? widget.initialDraft : null;
+    _type = tx?.type ?? draft?.type ?? widget.initialType;
+    _expression = tx != null
+        ? tx.amount.toString()
+        : (draft?.hasAmount == true ? draft!.amount.toString() : '');
+    _selectedWalletId = tx?.walletId ?? draft?.walletId;
+    _selectedToWalletId = tx?.toWalletId ?? draft?.toWalletId;
+    _selectedCategoryId = tx?.categoryId ?? draft?.categoryId;
+    _selectedDate = tx?.transactionDate ?? draft?.transactionDate ?? DateTime.now();
+    _noteCtrl = TextEditingController(text: tx?.note ?? draft?.note ?? '');
+    _tags = List<String>.from(tx?.tags ?? draft?.tags ?? const []);
   }
 
   @override
@@ -122,6 +131,58 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     if (val != null) {
       setState(() => _expression = val.toString());
     }
+  }
+
+  Future<void> _openSmartQuickInput() async {
+    final draft = await showSmartQuickInputSheet(
+      context,
+      autoStartListening: true,
+    );
+    if (draft == null || !mounted) return;
+
+    final wallets = ref.read(activeWalletsProvider);
+    final categories = ref.read(activeCategoriesProvider);
+
+    setState(() {
+      _type = draft.type;
+      if (draft.hasAmount) {
+        _expression = draft.amount.toString();
+      }
+      if (draft.walletId != null &&
+          wallets.any((w) => w.id == draft.walletId)) {
+        _selectedWalletId = draft.walletId;
+      }
+      if (draft.type == 'transfer') {
+        _selectedCategoryId = null;
+        if (draft.toWalletId != null &&
+            draft.toWalletId != _selectedWalletId &&
+            wallets.any((w) => w.id == draft.toWalletId)) {
+          _selectedToWalletId = draft.toWalletId;
+        }
+      } else {
+        _selectedToWalletId = null;
+        if (draft.categoryId != null &&
+            categories.any(
+              (c) => c.id == draft.categoryId && c.type == draft.type,
+            )) {
+          _selectedCategoryId = draft.categoryId;
+        }
+      }
+      if (draft.transactionDate != null) {
+        _selectedDate = draft.transactionDate!;
+      }
+      if (draft.note.isNotEmpty) {
+        _noteCtrl.text = draft.note;
+      }
+      if (draft.tags.isNotEmpty) {
+        _tags = List<String>.from(draft.tags);
+      }
+    });
+
+    final msg = draft.hasAmount
+        ? 'Đã điền nhanh: ${CurrencyFormatter.formatVnd(draft.amount!)}${draft.note.isNotEmpty ? ' • ${draft.note}' : ''}'
+        : 'Đã điền các thông tin nhận diện được. Bạn hãy nhập thêm số tiền nhé.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _scanReceipt() async {
@@ -614,16 +675,33 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         children: [
           // Top bar
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 0, 10, 8),
             child: Row(
               children: [
-                Text(
-                  _isEditing ? 'Sửa giao dịch' : 'Ghi giao dịch mới',
-                  style: theme.textTheme.titleLarge,
+                Expanded(
+                  child: Text(
+                    _isEditing ? 'Sửa giao dịch' : 'Ghi giao dịch mới',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge,
+                  ),
                 ),
-                const Spacer(),
-                if (!_isEditing)
+                if (!_isEditing) ...[
                   TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed:
+                        _isSaving || _isScanning ? null : _openSmartQuickInput,
+                    icon: const Icon(Icons.mic_rounded, size: 18),
+                    label: const Text('Nói'),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
                     onPressed: _isSaving || _isScanning ? null : _scanReceipt,
                     icon: _isScanning
                         ? const SizedBox(
@@ -632,8 +710,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.document_scanner_outlined, size: 18),
-                    label: const Text('Quét bill'),
+                    label: const Text('Bill'),
                   ),
+                ],
                 if (_isEditing)
                   IconButton(
                     tooltip: 'Xóa giao dịch',
