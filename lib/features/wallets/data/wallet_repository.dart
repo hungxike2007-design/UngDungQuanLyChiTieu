@@ -88,12 +88,25 @@ class WalletRepository {
       }
     }
 
-    final batch = _db.batch();
+    const maxBatchOps = 450;
+    var batch = _db.batch();
+    var opCount = 0;
+
+    Future<void> commitIfFull() async {
+      if (opCount >= maxBatchOps) {
+        await batch.commit();
+        batch = _db.batch();
+        opCount = 0;
+      }
+    }
+
     for (final w in wallets) {
       batch.update(FirestorePaths.walletDoc(uid, w.id), {
         'currentBalance': balanceByWallet[w.id] ?? w.initialBalance,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      opCount++;
+      await commitIfFull();
     }
 
     final allMonths = <String>{
@@ -111,9 +124,13 @@ class WalletRepository {
         'incomeByCategory': incCatByMonth[ym] ?? <String, int>{},
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      opCount++;
+      await commitIfFull();
     }
 
-    await batch.commit();
+    if (opCount > 0) {
+      await batch.commit();
+    }
     return txs.length;
   }
 }

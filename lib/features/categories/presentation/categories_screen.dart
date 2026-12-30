@@ -225,6 +225,12 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
         );
       }
       if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể lưu danh mục: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

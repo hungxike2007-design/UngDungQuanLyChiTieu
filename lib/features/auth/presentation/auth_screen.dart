@@ -12,6 +12,11 @@ class AuthScreen extends ConsumerStatefulWidget {
 }
 
 class _AuthScreenState extends ConsumerState<AuthScreen> {
+  static final _emailRegex = RegExp(
+    r'^[a-zA-Z0-9._%+-]+@gmail\.com$',
+    caseSensitive: false,
+  );
+
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
@@ -20,6 +25,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool _isRegister = false;
   bool _obscurePassword = true;
   bool _isLoading = false;
+  bool _submitted = false;
   String? _errorMessage;
 
   @override
@@ -31,6 +37,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Future<void> _submitEmailAuth() async {
+    setState(() => _submitted = true);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() {
       _isLoading = true;
@@ -73,6 +80,92 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _openForgotPasswordDialog() async {
+    final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    String? dialogError;
+    var isSending = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Quên mật khẩu'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Nhập địa chỉ @gmail.com đã đăng ký để nhận liên kết đặt lại mật khẩu.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: resetEmailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  labelText: 'Email',
+                  hintText: 'ten@gmail.com',
+                  errorText: dialogError,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSending ? null : () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: isSending
+                  ? null
+                  : () async {
+                      final email = resetEmailCtrl.text.trim();
+                      if (email.isEmpty || !_emailRegex.hasMatch(email)) {
+                        setDialogState(
+                          () => dialogError =
+                              'Email phải đúng định dạng @gmail.com',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        isSending = true;
+                        dialogError = null;
+                      });
+                      try {
+                        await ref
+                            .read(authRepositoryProvider)
+                            .sendPasswordResetEmail(email);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Đã gửi email đặt lại mật khẩu tới $email',
+                              ),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          isSending = false;
+                          dialogError = AuthRepository.mapAuthError(e);
+                        });
+                      }
+                    },
+              child: isSending
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Gửi liên kết'),
+            ),
+          ],
+        ),
+      ),
+    );
+    resetEmailCtrl.dispose();
   }
 
   @override
@@ -157,6 +250,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     onSelectionChanged: (v) {
                       setState(() {
                         _isRegister = v.first;
+                        _submitted = false;
                         _errorMessage = null;
                       });
                     },
@@ -198,6 +292,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
                   Form(
                     key: _formKey,
+                    autovalidateMode: _submitted
+                        ? AutovalidateMode.onUserInteraction
+                        : AutovalidateMode.disabled,
                     child: Column(
                       children: [
                         if (_isRegister) ...[
@@ -223,10 +320,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             prefixIcon: Icon(Icons.mail_outline_rounded),
                           ),
                           validator: (v) {
-                            if (v == null || v.trim().isEmpty) {
+                            final email = v?.trim() ?? '';
+                            if (email.isEmpty) {
                               return 'Vui lòng nhập email';
                             }
-                            if (!v.contains('@')) return 'Email không hợp lệ';
+                            if (!_emailRegex.hasMatch(email)) {
+                              return 'Email sai định dạng (vd: ten@gmail.com)';
+                            }
                             return null;
                           },
                         ),
@@ -260,7 +360,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             return null;
                           },
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 8),
+                        if (!_isRegister)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _isLoading
+                                  ? null
+                                  : _openForgotPasswordDialog,
+                              child: const Text('Quên mật khẩu?'),
+                            ),
+                          ),
+                        const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(

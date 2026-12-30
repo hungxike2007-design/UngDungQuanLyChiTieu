@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quanlychitieu_app/core/models/budget_model.dart';
 import 'package:quanlychitieu_app/core/models/category_model.dart';
+import 'package:quanlychitieu_app/core/models/debt_model.dart';
 import 'package:quanlychitieu_app/core/models/monthly_summary_model.dart';
 import 'package:quanlychitieu_app/core/models/recurring_rule_model.dart';
 import 'package:quanlychitieu_app/core/models/savings_goal_model.dart';
@@ -13,6 +14,7 @@ import 'package:quanlychitieu_app/core/utils/date_range_helper.dart';
 import 'package:quanlychitieu_app/features/auth/data/auth_repository.dart';
 import 'package:quanlychitieu_app/features/budgets/data/budget_repository.dart';
 import 'package:quanlychitieu_app/features/categories/data/category_repository.dart';
+import 'package:quanlychitieu_app/features/plan/data/debt_repository.dart';
 import 'package:quanlychitieu_app/features/plan/data/plan_repository.dart';
 import 'package:quanlychitieu_app/features/transactions/data/transaction_repository.dart';
 import 'package:quanlychitieu_app/features/wallets/data/wallet_repository.dart';
@@ -25,6 +27,9 @@ final transactionRepositoryProvider = Provider<TransactionRepository>((ref) => T
 final budgetRepositoryProvider = Provider<BudgetRepository>((ref) => BudgetRepository());
 final planRepositoryProvider = Provider<PlanRepository>(
   (ref) => PlanRepository(transactionRepository: ref.read(transactionRepositoryProvider)),
+);
+final debtRepositoryProvider = Provider<DebtRepository>(
+  (ref) => DebtRepository(transactionRepository: ref.read(transactionRepositoryProvider)),
 );
 
 // --- Auth & User Profile ---
@@ -46,7 +51,7 @@ final userProfileProvider = StreamProvider<UserProfile?>((ref) {
 class SelectedYearMonthNotifier extends Notifier<String> {
   @override
   String build() {
-    final firstDay = ref.watch(userProfileProvider).value?.firstDayOfMonth ?? 1;
+    final firstDay = ref.read(userProfileProvider).value?.firstDayOfMonth ?? 1;
     return DateRangeHelper.billingCycleFor(DateTime.now(), firstDayOfMonth: firstDay);
   }
 
@@ -143,6 +148,15 @@ final monthTransactionsProvider = StreamProvider<List<TransactionModel>>((ref) {
   return ref.watch(transactionRepositoryProvider).watchByYearMonth(uid, ym);
 });
 
+final rangeTransactionsProvider = StreamProvider.family<
+    List<TransactionModel>, ({DateTime start, DateTime end})>((ref, range) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) return Stream.value(const []);
+  return ref
+      .watch(transactionRepositoryProvider)
+      .watchByDateRange(uid, range.start, range.end);
+});
+
 final recentTransactionsProvider = StreamProvider<List<TransactionModel>>((ref) {
   final uid = ref.watch(currentUidProvider);
   if (uid == null) return Stream.value(const []);
@@ -185,4 +199,10 @@ final recurringRulesProvider = StreamProvider<List<RecurringRuleModel>>((ref) {
   final uid = ref.watch(currentUidProvider);
   if (uid == null) return Stream.value(const []);
   return ref.watch(planRepositoryProvider).watchRecurringRules(uid);
+});
+
+final debtsProvider = StreamProvider<List<DebtModel>>((ref) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(debtRepositoryProvider).watchDebts(uid);
 });

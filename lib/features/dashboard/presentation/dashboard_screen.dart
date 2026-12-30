@@ -35,9 +35,11 @@ class DashboardScreen extends ConsumerWidget {
 
     final summary = summaryAsync.value ?? MonthlySummaryModel.empty(selectedYm);
 
-    // Lọc ngân sách áp dụng cho tháng hiện tại
-    final activeBudgets = budgets
-        .where((b) => b.yearMonth == selectedYm || b.yearMonth == 'recurring')
+    // Lọc ngân sách áp dụng cho tháng hiện tại (ưu tiên ngân sách tổng lên đầu)
+    final activeBudgets = (budgets
+            .where((b) => b.yearMonth == selectedYm || b.yearMonth == 'recurring')
+            .toList()
+          ..sort((a, b) => (a.isOverall ? 0 : 1).compareTo(b.isOverall ? 0 : 1)))
         .take(3)
         .toList();
 

@@ -307,8 +307,15 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
       return;
     }
 
-    final initialBal =
-        int.tryParse(_balanceCtrl.text.replaceAll(RegExp(r'[^0-9-]'), '')) ?? 0;
+    final rawBal = _balanceCtrl.text.replaceAll(RegExp(r'[^0-9-]'), '');
+    final initialBal = rawBal.isEmpty ? 0 : int.tryParse(rawBal);
+    if (initialBal == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Số dư ban đầu không hợp lệ')),
+      );
+      return;
+    }
+
     final creditLim = _type == 'credit'
         ? int.tryParse(_creditLimitCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''))
         : null;
@@ -328,6 +335,7 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
           colorHex: _colorHex,
           includeInTotal: _includeInTotal,
           creditLimit: creditLim,
+          clearCreditLimit: _type != 'credit',
         );
         await repo.updateWallet(uid, updated);
       } else {
@@ -348,6 +356,12 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
         await repo.createWallet(uid, created);
       }
       if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể lưu ví: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

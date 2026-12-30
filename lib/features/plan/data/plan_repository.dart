@@ -71,7 +71,8 @@ class PlanRepository {
     await FirestorePaths.recurringRules(uid).doc(ruleId).delete();
   }
 
-  /// Ghi ngay một giao dịch từ quy tắc định kỳ và tự đẩy `nextRunDate` sang kỳ tiếp theo.
+  /// Ghi ngay một giao dịch từ quy tắc định kỳ và tự đẩy `nextRunDate` sang kỳ tiếp theo
+  /// trong cùng 1 WriteBatch nguyên tử.
   Future<void> recordNow(
     String uid,
     RecurringRuleModel rule, {
@@ -92,10 +93,12 @@ class PlanRepository {
         firstDayOfMonth: firstDayOfMonth,
       ),
     );
-    await _txRepo.addTransaction(uid, tx);
-    await FirestorePaths.recurringRules(uid).doc(rule.id).update({
+    final batch = FirebaseFirestore.instance.batch();
+    _txRepo.addTransactionToBatch(uid, batch, tx);
+    batch.update(FirestorePaths.recurringRules(uid).doc(rule.id), {
       'nextRunDate': Timestamp.fromDate(rule.computeNextDate()),
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    await batch.commit();
   }
 }

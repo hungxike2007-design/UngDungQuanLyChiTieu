@@ -35,20 +35,32 @@ class RecurringRuleModel {
         _ => 'Hằng tháng',
       };
 
-  DateTime computeNextDate() => switch (frequency) {
-        'daily' => nextRunDate.add(const Duration(days: 1)),
-        'weekly' => nextRunDate.add(const Duration(days: 7)),
-        'yearly' => DateTime(
-            nextRunDate.year + 1,
-            nextRunDate.month,
-            nextRunDate.day,
-          ),
-        _ => DateTime(
-            nextRunDate.year,
-            nextRunDate.month + 1,
-            nextRunDate.day,
-          ),
-      };
+  DateTime computeNextDate() {
+    switch (frequency) {
+      case 'daily':
+        return nextRunDate.add(const Duration(days: 1));
+      case 'weekly':
+        return nextRunDate.add(const Duration(days: 7));
+      case 'yearly':
+        final maxDay =
+            DateTime(nextRunDate.year + 1, nextRunDate.month + 1, 0).day;
+        return DateTime(
+          nextRunDate.year + 1,
+          nextRunDate.month,
+          nextRunDate.day > maxDay ? maxDay : nextRunDate.day,
+        );
+      default:
+        final targetMonth = nextRunDate.month == 12 ? 1 : nextRunDate.month + 1;
+        final targetYear =
+            nextRunDate.month == 12 ? nextRunDate.year + 1 : nextRunDate.year;
+        final maxDay = DateTime(targetYear, targetMonth + 1, 0).day;
+        return DateTime(
+          targetYear,
+          targetMonth,
+          nextRunDate.day > maxDay ? maxDay : nextRunDate.day,
+        );
+    }
+  }
 
   factory RecurringRuleModel.fromDoc(
     DocumentSnapshot<Map<String, dynamic>> doc,

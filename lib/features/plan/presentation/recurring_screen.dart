@@ -8,11 +8,18 @@ import 'package:quanlychitieu_app/core/widgets/category_icon_badge.dart';
 import 'package:quanlychitieu_app/core/widgets/state_views.dart';
 import 'package:uuid/uuid.dart';
 
-class RecurringScreen extends ConsumerWidget {
+class RecurringScreen extends ConsumerStatefulWidget {
   const RecurringScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RecurringScreen> createState() => _RecurringScreenState();
+}
+
+class _RecurringScreenState extends ConsumerState<RecurringScreen> {
+  String? _recordingRuleId;
+
+  @override
+  Widget build(BuildContext context) {
     final rules = ref.watch(recurringRulesProvider).value ??
         const <RecurringRuleModel>[];
     final walletsMap = ref.watch(walletsMapProvider);
@@ -116,37 +123,69 @@ class RecurringScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(width: 8),
                                 FilledButton.tonalIcon(
-                                  onPressed: () async {
-                                    final uid = ref.read(currentUidProvider);
-                                    final firstDay = ref
-                                            .read(userProfileProvider)
-                                            .value
-                                            ?.firstDayOfMonth ??
-                                        1;
-                                    if (uid != null) {
-                                      await ref
-                                          .read(planRepositoryProvider)
-                                          .recordNow(
-                                            uid,
-                                            r,
-                                            firstDayOfMonth: firstDay,
+                                  onPressed: _recordingRuleId != null
+                                      ? null
+                                      : () async {
+                                          final uid =
+                                              ref.read(currentUidProvider);
+                                          final firstDay = ref
+                                                  .read(userProfileProvider)
+                                                  .value
+                                                  ?.firstDayOfMonth ??
+                                              1;
+                                          if (uid == null) return;
+                                          setState(
+                                            () => _recordingRuleId = r.id,
                                           );
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Đã ghi nhận giao dịch & cập nhật kỳ tiếp theo!',
-                                            ),
+                                          try {
+                                            await ref
+                                                .read(planRepositoryProvider)
+                                                .recordNow(
+                                                  uid,
+                                                  r,
+                                                  firstDayOfMonth: firstDay,
+                                                );
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Đã ghi nhận giao dịch & cập nhật kỳ tiếp theo!',
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          } catch (e) {
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    'Không thể ghi giao dịch: $e',
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          } finally {
+                                            if (mounted) {
+                                              setState(
+                                                () => _recordingRuleId = null,
+                                              );
+                                            }
+                                          }
+                                        },
+                                  icon: _recordingRuleId == r.id
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
                                           ),
-                                        );
-                                      }
-                                    }
-                                  },
-                                  icon: const Icon(
-                                    Icons.check_circle_outline_rounded,
-                                    size: 16,
-                                  ),
+                                        )
+                                      : const Icon(
+                                          Icons.check_circle_outline_rounded,
+                                          size: 16,
+                                        ),
                                   label: const Text('Ghi ngay'),
                                 ),
                               ],
@@ -229,6 +268,12 @@ class _RecurringRuleEditorSheetState
             isNew: true,
           );
       if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể lưu quy tắc định kỳ: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

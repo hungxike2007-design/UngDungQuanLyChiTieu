@@ -80,7 +80,7 @@ class WalletModel {
         'includeInTotal': includeInTotal,
         'isArchived': isArchived,
         'sortOrder': sortOrder,
-        if (creditLimit != null) 'creditLimit': creditLimit,
+        if (type == 'credit' && creditLimit != null) 'creditLimit': creditLimit else if (!isNew) 'creditLimit': FieldValue.delete(),
         if (statementDay != null) 'statementDay': statementDay,
         if (dueDay != null) 'dueDay': dueDay,
         if (isNew) 'createdAt': FieldValue.serverTimestamp(),
@@ -98,6 +98,7 @@ class WalletModel {
     bool? isArchived,
     int? sortOrder,
     int? creditLimit,
+    bool clearCreditLimit = false,
     int? statementDay,
     int? dueDay,
   }) {
@@ -113,7 +114,7 @@ class WalletModel {
       includeInTotal: includeInTotal ?? this.includeInTotal,
       isArchived: isArchived ?? this.isArchived,
       sortOrder: sortOrder ?? this.sortOrder,
-      creditLimit: creditLimit ?? this.creditLimit,
+      creditLimit: clearCreditLimit ? null : (creditLimit ?? this.creditLimit),
       statementDay: statementDay ?? this.statementDay,
       dueDay: dueDay ?? this.dueDay,
     );
