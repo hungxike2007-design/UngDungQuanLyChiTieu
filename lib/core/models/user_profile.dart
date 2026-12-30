@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:quanlychitieu_app/core/models/reminder_preferences.dart';
 
 class UserProfile {
   const UserProfile({
@@ -13,6 +14,7 @@ class UserProfile {
     this.hideBalance = false,
     this.defaultWalletId,
     this.isSeeded = false,
+    this.reminderPreferences = const ReminderPreferences(),
   });
 
   final String uid;
@@ -25,6 +27,7 @@ class UserProfile {
   final bool hideBalance;
   final String? defaultWalletId;
   final bool isSeeded;
+  final ReminderPreferences reminderPreferences;
 
   ThemeMode get flutterThemeMode => switch (themeMode) {
         'light' => ThemeMode.light,
@@ -34,6 +37,7 @@ class UserProfile {
 
   factory UserProfile.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const {};
+    final rawReminders = data['reminderPreferences'];
     return UserProfile(
       uid: doc.id,
       displayName: data['displayName'] as String?,
@@ -48,6 +52,9 @@ class UserProfile {
       hideBalance: (data['hideBalance'] as bool?) ?? false,
       defaultWalletId: data['defaultWalletId'] as String?,
       isSeeded: (data['isSeeded'] as bool?) ?? false,
+      reminderPreferences: ReminderPreferences.fromMap(
+        rawReminders is Map<String, dynamic> ? rawReminders : null,
+      ),
     );
   }
 
@@ -61,6 +68,7 @@ class UserProfile {
         'hideBalance': hideBalance,
         'defaultWalletId': defaultWalletId,
         'isSeeded': isSeeded,
+        'reminderPreferences': reminderPreferences.toMap(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
 }

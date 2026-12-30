@@ -16,6 +16,10 @@ import 'package:quanlychitieu_app/features/budgets/data/budget_repository.dart';
 import 'package:quanlychitieu_app/features/categories/data/category_repository.dart';
 import 'package:quanlychitieu_app/features/plan/data/debt_repository.dart';
 import 'package:quanlychitieu_app/features/plan/data/plan_repository.dart';
+import 'package:quanlychitieu_app/features/reminders/data/reminder_service.dart';
+import 'package:quanlychitieu_app/features/reminders/domain/reminder_scheduler_calculator.dart';
+import 'package:quanlychitieu_app/features/shared_wallets/data/shared_wallet_repository.dart';
+import 'package:quanlychitieu_app/features/shared_wallets/domain/shared_wallet_model.dart';
 import 'package:quanlychitieu_app/features/transactions/data/transaction_repository.dart';
 import 'package:quanlychitieu_app/features/wallets/data/wallet_repository.dart';
 
@@ -27,6 +31,9 @@ final transactionRepositoryProvider = Provider<TransactionRepository>((ref) => T
 final budgetRepositoryProvider = Provider<BudgetRepository>((ref) => BudgetRepository());
 final planRepositoryProvider = Provider<PlanRepository>(
   (ref) => PlanRepository(transactionRepository: ref.read(transactionRepositoryProvider)),
+);
+final sharedWalletRepositoryProvider = Provider<SharedWalletRepository>(
+  (ref) => SharedWalletRepository(),
 );
 final debtRepositoryProvider = Provider<DebtRepository>(
   (ref) => DebtRepository(transactionRepository: ref.read(transactionRepositoryProvider)),
@@ -199,6 +206,64 @@ final recurringRulesProvider = StreamProvider<List<RecurringRuleModel>>((ref) {
   final uid = ref.watch(currentUidProvider);
   if (uid == null) return Stream.value(const []);
   return ref.watch(planRepositoryProvider).watchRecurringRules(uid);
+});
+
+// --- Shared Wallets (#8) ---
+final sharedWalletsProvider = StreamProvider<List<SharedWalletModel>>((ref) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(sharedWalletRepositoryProvider).watchMySharedWallets(uid);
+});
+
+final sharedWalletDetailProvider =
+    StreamProvider.family<SharedWalletModel?, String>((ref, walletId) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) return Stream.value(null);
+  return ref.watch(sharedWalletRepositoryProvider).watchSharedWallet(walletId);
+});
+
+final sharedWalletTransactionsProvider =
+    StreamProvider.family<List<SharedTransactionModel>, String>((ref, walletId) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(sharedWalletRepositoryProvider).watchTransactions(walletId);
+});
+
+// --- Automatic Smart Reminders Sync (#6) ---
+final reminderSyncProvider = Provider<void>((ref) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) {
+    ReminderService.instance.cancelAll();
+    return;
+  }
+
+  final profile = ref.watch(userProfileProvider).value;
+  if (profile == null) return;
+
+  final prefs = profile.reminderPreferences;
+  final hideBalance = ref.watch(isBalanceHiddenProvider);
+  final recentTxs = ref.watch(recentTransactionsProvider).value ?? const [];
+  final rules = ref.watch(recurringRulesProvider).value ?? const [];
+  final wallets = ref.watch(activeWalletsProvider);
+
+  final now = DateTime.now();
+  final hasLoggedToday = recentTxs.any(
+    (t) =>
+        t.transactionDate.year == now.year &&
+        t.transactionDate.month == now.month &&
+        t.transactionDate.day == now.day,
+  );
+
+  final plans = ReminderSchedulerCalculator.computePlans(
+    prefs: prefs,
+    now: now,
+    hasLoggedToday: hasLoggedToday,
+    recurringRules: rules,
+    wallets: wallets,
+    hideBalance: hideBalance,
+  );
+
+  ReminderService.instance.syncSchedules(plans);
 });
 
 final debtsProvider = StreamProvider<List<DebtModel>>((ref) {

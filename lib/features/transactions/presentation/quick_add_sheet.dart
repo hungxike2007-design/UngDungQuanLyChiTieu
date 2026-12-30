@@ -1,3 +1,4 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quanlychitieu_app/app/theme/app_colors.dart';
@@ -13,6 +14,7 @@ import 'package:quanlychitieu_app/core/utils/date_range_helper.dart';
 import 'package:quanlychitieu_app/core/utils/math_evaluator.dart';
 import 'package:quanlychitieu_app/core/widgets/category_icon_badge.dart';
 import 'package:quanlychitieu_app/core/widgets/custom_numpad.dart';
+import 'package:quanlychitieu_app/features/transactions/data/receipt_ocr_service.dart';
 import 'package:uuid/uuid.dart';
 
 /// Mở modal Thêm / Sửa giao dịch nhanh (< 5 giây).
@@ -58,6 +60,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   late TextEditingController _noteCtrl;
   late List<String> _tags;
   bool _isSaving = false;
+  bool _isScanning = false;
+  final _ocrService = ReceiptOcrService();
 
   bool get _isEditing => widget.initialTransaction != null;
 
@@ -117,6 +121,87 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final val = _evaluatedAmount;
     if (val != null) {
       setState(() => _expression = val.toString());
+    }
+  }
+
+  Future<void> _scanReceipt() async {
+    if (!_ocrService.isSupportedPlatform) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Quét hóa đơn OCR chỉ hoạt động trên điện thoại Android và iOS.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Chụp ảnh hóa đơn'),
+              subtitle: const Text('Tự nhận diện tổng tiền & ngày trên máy'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Chọn ảnh từ thư viện'),
+              subtitle: const Text('Hỗ trợ ảnh bill quán ăn, siêu thị, chuyển khoản'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    setState(() => _isScanning = true);
+    try {
+      final result = await _ocrService.pickAndScan(source);
+      if (result == null || !mounted) return;
+
+      final activeCats = ref.read(activeCategoriesProvider);
+      setState(() {
+        _type = 'expense';
+        if (result.amount != null && result.amount! > 0) {
+          _expression = result.amount.toString();
+        }
+        if (result.date != null) {
+          _selectedDate = DateTime(
+            result.date!.year,
+            result.date!.month,
+            result.date!.day,
+            _selectedDate.hour,
+            _selectedDate.minute,
+          );
+        }
+        if (result.merchantName != null && _noteCtrl.text.trim().isEmpty) {
+          _noteCtrl.text = result.merchantName!;
+        }
+        if (result.suggestedCategoryId != null &&
+            activeCats.any((c) => c.id == result.suggestedCategoryId)) {
+          _selectedCategoryId = result.suggestedCategoryId;
+        }
+      });
+
+      final msg = result.amount != null
+          ? 'Đã quét hóa đơn: ${CurrencyFormatter.formatVnd(result.amount!)}${result.merchantName != null ? ' • ${result.merchantName}' : ''}'
+          : 'Đã quét xong nhưng không tìm thấy tổng tiền rõ ràng. Bạn hãy nhập thủ công nhé.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể quét hóa đơn: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
     }
   }
 
@@ -537,6 +622,18 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                   style: theme.textTheme.titleLarge,
                 ),
                 const Spacer(),
+                if (!_isEditing)
+                  TextButton.icon(
+                    onPressed: _isSaving || _isScanning ? null : _scanReceipt,
+                    icon: _isScanning
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.document_scanner_outlined, size: 18),
+                    label: const Text('Quét bill'),
+                  ),
                 if (_isEditing)
                   IconButton(
                     tooltip: 'Xóa giao dịch',

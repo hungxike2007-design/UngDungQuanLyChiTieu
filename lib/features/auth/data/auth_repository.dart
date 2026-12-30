@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:quanlychitieu_app/core/firebase/firestore_paths.dart';
 import 'package:quanlychitieu_app/core/firebase/seed_service.dart';
+import 'package:quanlychitieu_app/core/models/reminder_preferences.dart';
 import 'package:quanlychitieu_app/core/models/user_profile.dart';
 
 class AuthRepository {
@@ -98,6 +99,19 @@ class AuthRepository {
         if (firstDayOfMonth != null)
           'firstDayOfMonth': firstDayOfMonth.clamp(1, 28),
         'defaultWalletId': ?defaultWalletId,
+        'updatedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+  }
+
+  Future<void> updateReminderPreferences(
+    String uid,
+    ReminderPreferences prefs,
+  ) async {
+    await FirestorePaths.userDoc(uid).set(
+      {
+        'reminderPreferences': prefs.toMap(),
         'updatedAt': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),
