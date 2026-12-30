@@ -263,6 +263,8 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
   late TextEditingController _nameCtrl;
   late TextEditingController _balanceCtrl;
   late TextEditingController _creditLimitCtrl;
+  late TextEditingController _statementDayCtrl;
+  late TextEditingController _dueDayCtrl;
   late String _type;
   late String _iconKey;
   late String _colorHex;
@@ -282,6 +284,12 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
     _creditLimitCtrl = TextEditingController(
       text: w?.creditLimit?.toString() ?? '',
     );
+    _statementDayCtrl = TextEditingController(
+      text: w?.statementDay?.toString() ?? '',
+    );
+    _dueDayCtrl = TextEditingController(
+      text: w?.dueDay?.toString() ?? '',
+    );
     _type = w?.type ?? 'cash';
     _iconKey = w?.iconKey ?? 'wallet';
     _colorHex = w?.colorHex ?? '#1E40AF';
@@ -293,6 +301,8 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
     _nameCtrl.dispose();
     _balanceCtrl.dispose();
     _creditLimitCtrl.dispose();
+    _statementDayCtrl.dispose();
+    _dueDayCtrl.dispose();
     super.dispose();
   }
 
@@ -319,6 +329,12 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
     final creditLim = _type == 'credit'
         ? int.tryParse(_creditLimitCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''))
         : null;
+    final statementDay = _type == 'credit'
+        ? int.tryParse(_statementDayCtrl.text.trim())?.clamp(1, 28)
+        : null;
+    final dueDay = _type == 'credit'
+        ? int.tryParse(_dueDayCtrl.text.trim())?.clamp(1, 28)
+        : null;
 
     setState(() => _isSaving = true);
     try {
@@ -336,6 +352,8 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
           includeInTotal: _includeInTotal,
           creditLimit: creditLim,
           clearCreditLimit: _type != 'credit',
+          statementDay: statementDay,
+          dueDay: dueDay,
         );
         await repo.updateWallet(uid, updated);
       } else {
@@ -352,6 +370,8 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
           includeInTotal: _includeInTotal,
           sortOrder: existingCount,
           creditLimit: creditLim,
+          statementDay: statementDay,
+          dueDay: dueDay,
         );
         await repo.createWallet(uid, created);
       }
@@ -464,6 +484,32 @@ class _WalletEditorSheetState extends ConsumerState<_WalletEditorSheet> {
                   labelText: 'Hạn mức tín dụng (VND)',
                   suffixText: '₫',
                 ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _statementDayCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Ngày sao kê (1–28)',
+                        hintText: 'VD: 25',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _dueDayCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Hạn thanh toán (1–28)',
+                        hintText: 'VD: 15',
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
             const SizedBox(height: 12),

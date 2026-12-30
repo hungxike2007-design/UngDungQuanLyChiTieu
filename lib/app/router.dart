@@ -11,7 +11,10 @@ import 'package:quanlychitieu_app/features/dashboard/presentation/dashboard_scre
 import 'package:quanlychitieu_app/features/plan/presentation/debts_screen.dart';
 import 'package:quanlychitieu_app/features/plan/presentation/goals_screen.dart';
 import 'package:quanlychitieu_app/features/plan/presentation/recurring_screen.dart';
+import 'package:quanlychitieu_app/features/reminders/presentation/reminders_settings_screen.dart';
 import 'package:quanlychitieu_app/features/settings/presentation/plan_settings_screen.dart';
+import 'package:quanlychitieu_app/features/shared_wallets/presentation/shared_wallet_detail_screen.dart';
+import 'package:quanlychitieu_app/features/shared_wallets/presentation/shared_wallets_screen.dart';
 import 'package:quanlychitieu_app/features/transactions/presentation/transactions_screen.dart';
 import 'package:quanlychitieu_app/features/wallets/presentation/wallets_screen.dart';
 
@@ -114,6 +117,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/debts',
         builder: (_, _) => const DebtsScreen(),
+      ),
+      GoRoute(
+        path: '/reminders',
+        builder: (_, _) => const RemindersSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/shared-wallets',
+        builder: (_, _) => const SharedWalletsScreen(),
+      ),
+      GoRoute(
+        path: '/shared-wallets/:id',
+        builder: (_, state) => SharedWalletDetailScreen(
+          walletId: state.pathParameters['id'] ?? '',
+        ),
       ),
     ],
   );
