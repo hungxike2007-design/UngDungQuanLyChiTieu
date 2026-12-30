@@ -10,6 +10,7 @@ import 'package:quanlychitieu_app/features/categories/presentation/categories_sc
 import 'package:quanlychitieu_app/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:quanlychitieu_app/features/plan/presentation/debts_screen.dart';
 import 'package:quanlychitieu_app/features/plan/presentation/goals_screen.dart';
+import 'package:quanlychitieu_app/features/plan/presentation/quick_templates_screen.dart';
 import 'package:quanlychitieu_app/features/plan/presentation/recurring_screen.dart';
 import 'package:quanlychitieu_app/features/reminders/presentation/reminders_settings_screen.dart';
 import 'package:quanlychitieu_app/features/settings/presentation/plan_settings_screen.dart';
@@ -117,6 +118,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/debts',
         builder: (_, _) => const DebtsScreen(),
+      ),
+      GoRoute(
+        path: '/quick-templates',
+        builder: (_, _) => const QuickTemplatesScreen(),
       ),
       GoRoute(
         path: '/reminders',

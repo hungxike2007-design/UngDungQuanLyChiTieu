@@ -343,6 +343,14 @@ class _PlanSettingsScreenState extends ConsumerState<PlanSettingsScreen> {
                     ),
                     const Divider(indent: 62),
                     _NavTile(
+                      icon: Icons.bolt_rounded,
+                      color: const Color(0xFFF59E0B),
+                      title: 'Mẫu chi tiêu nhanh',
+                      subtitle: 'Ghi nhanh 1 chạm cho cà phê, ăn trưa, đổ xăng',
+                      onTap: () => context.push('/quick-templates'),
+                    ),
+                    const Divider(indent: 62),
+                    _NavTile(
                       icon: Icons.savings_outlined,
                       color: const Color(0xFF0284C7),
                       title: 'Mục tiêu tiết kiệm',

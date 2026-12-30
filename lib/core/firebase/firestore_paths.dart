@@ -62,4 +62,13 @@ abstract final class FirestorePaths {
     String uid,
     String debtId,
   ) => debts(uid).doc(debtId);
+
+  static CollectionReference<Map<String, dynamic>> quickTemplates(
+    String uid,
+  ) => userDoc(uid).collection('quick_templates');
+
+  static DocumentReference<Map<String, dynamic>> quickTemplateDoc(
+    String uid,
+    String templateId,
+  ) => quickTemplates(uid).doc(templateId);
 }

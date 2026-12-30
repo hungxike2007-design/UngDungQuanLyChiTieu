@@ -14,6 +14,7 @@ import 'package:quanlychitieu_app/core/utils/date_range_helper.dart';
 import 'package:quanlychitieu_app/core/utils/math_evaluator.dart';
 import 'package:quanlychitieu_app/core/widgets/category_icon_badge.dart';
 import 'package:quanlychitieu_app/core/widgets/custom_numpad.dart';
+import 'package:quanlychitieu_app/features/plan/presentation/quick_templates_screen.dart';
 import 'package:quanlychitieu_app/features/transactions/data/receipt_ocr_service.dart';
 import 'package:quanlychitieu_app/features/transactions/domain/smart_transaction_parser.dart';
 import 'package:quanlychitieu_app/features/transactions/presentation/smart_quick_input_sheet.dart';
@@ -668,6 +669,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         activeWallet.currentBalance - amount < 0;
 
     final quickCategories = filteredCategories.take(7).toList();
+    final quickTemplates = ref.watch(quickTemplatesProvider).value ?? const [];
 
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.90,
@@ -713,6 +715,22 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                     label: const Text('Bill'),
                   ),
                 ],
+                if (_type != 'transfer')
+                  IconButton(
+                    tooltip: 'Lưu làm mẫu nhanh',
+                    onPressed: _isSaving
+                        ? null
+                        : () => showQuickTemplateEditorSheet(
+                              context,
+                              prefillTitle: _noteCtrl.text.trim(),
+                              prefillType: _type,
+                              prefillAmount: _evaluatedAmount,
+                              prefillCategoryId: activeCategoryId,
+                              prefillWalletId: activeWalletId,
+                              prefillNote: _noteCtrl.text.trim(),
+                            ),
+                    icon: const Icon(Icons.bookmark_add_outlined, size: 20),
+                  ),
                 if (_isEditing)
                   IconButton(
                     tooltip: 'Xóa giao dịch',
@@ -730,6 +748,52 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
               ],
             ),
           ),
+
+          if (!_isEditing && quickTemplates.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SizedBox(
+                height: 42,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: quickTemplates.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, index) {
+                    final t = quickTemplates[index];
+                    return ActionChip(
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      avatar: Icon(
+                        IconRegistry.getIcon(t.iconKey),
+                        size: 16,
+                        color: IconRegistry.parseColor(t.colorHex),
+                      ),
+                      label: Text(
+                        '${t.title} • ${CurrencyFormatter.formatVnd(t.amount)}',
+                        style: theme.textTheme.labelSmall,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _type = t.type;
+                          _expression = t.amount.toString();
+                          if (t.categoryId != null) {
+                            _selectedCategoryId = t.categoryId;
+                          }
+                          if (t.walletId != null) {
+                            _selectedWalletId = t.walletId;
+                          }
+                          _noteCtrl.text =
+                              (t.note?.trim().isNotEmpty ?? false)
+                                  ? t.note!.trim()
+                                  : t.title;
+                        });
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
 
           // Type selector
           Padding(

@@ -5,6 +5,7 @@ import 'package:quanlychitieu_app/core/models/budget_model.dart';
 import 'package:quanlychitieu_app/core/models/category_model.dart';
 import 'package:quanlychitieu_app/core/models/debt_model.dart';
 import 'package:quanlychitieu_app/core/models/monthly_summary_model.dart';
+import 'package:quanlychitieu_app/core/models/quick_template_model.dart';
 import 'package:quanlychitieu_app/core/models/recurring_rule_model.dart';
 import 'package:quanlychitieu_app/core/models/savings_goal_model.dart';
 import 'package:quanlychitieu_app/core/models/transaction_model.dart';
@@ -16,6 +17,7 @@ import 'package:quanlychitieu_app/features/budgets/data/budget_repository.dart';
 import 'package:quanlychitieu_app/features/categories/data/category_repository.dart';
 import 'package:quanlychitieu_app/features/plan/data/debt_repository.dart';
 import 'package:quanlychitieu_app/features/plan/data/plan_repository.dart';
+import 'package:quanlychitieu_app/features/plan/data/quick_template_repository.dart';
 import 'package:quanlychitieu_app/features/reminders/data/reminder_service.dart';
 import 'package:quanlychitieu_app/features/reminders/domain/reminder_scheduler_calculator.dart';
 import 'package:quanlychitieu_app/features/shared_wallets/data/shared_wallet_repository.dart';
@@ -37,6 +39,11 @@ final sharedWalletRepositoryProvider = Provider<SharedWalletRepository>(
 );
 final debtRepositoryProvider = Provider<DebtRepository>(
   (ref) => DebtRepository(transactionRepository: ref.read(transactionRepositoryProvider)),
+);
+final quickTemplateRepositoryProvider = Provider<QuickTemplateRepository>(
+  (ref) => QuickTemplateRepository(
+    transactionRepository: ref.read(transactionRepositoryProvider),
+  ),
 );
 
 // --- Auth & User Profile ---
@@ -270,4 +277,10 @@ final debtsProvider = StreamProvider<List<DebtModel>>((ref) {
   final uid = ref.watch(currentUidProvider);
   if (uid == null) return Stream.value(const []);
   return ref.watch(debtRepositoryProvider).watchDebts(uid);
+});
+
+final quickTemplatesProvider = StreamProvider<List<QuickTemplateModel>>((ref) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(quickTemplateRepositoryProvider).watchTemplates(uid);
 });

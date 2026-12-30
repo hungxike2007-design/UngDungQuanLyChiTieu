@@ -11,6 +11,7 @@ import 'package:quanlychitieu_app/core/utils/date_range_helper.dart';
 import 'package:quanlychitieu_app/core/widgets/amount_text.dart';
 import 'package:quanlychitieu_app/core/widgets/category_icon_badge.dart';
 import 'package:quanlychitieu_app/core/widgets/state_views.dart';
+import 'package:quanlychitieu_app/features/plan/presentation/quick_templates_screen.dart';
 import 'package:quanlychitieu_app/features/transactions/presentation/quick_add_sheet.dart';
 import 'package:quanlychitieu_app/features/transactions/presentation/smart_quick_input_sheet.dart';
 import 'package:quanlychitieu_app/features/transactions/presentation/widgets/transaction_tile.dart';
@@ -32,6 +33,7 @@ class DashboardScreen extends ConsumerWidget {
     final categoriesMap = ref.watch(categoriesMapProvider);
     final summaryAsync = ref.watch(currentMonthlySummaryProvider);
     final recentAsync = ref.watch(recentTransactionsProvider);
+    final templates = ref.watch(quickTemplatesProvider).value ?? const [];
     final budgets = ref.watch(budgetsProvider).value ?? const <BudgetModel>[];
 
     final summary = summaryAsync.value ?? MonthlySummaryModel.empty(selectedYm);
@@ -329,6 +331,100 @@ class DashboardScreen extends ConsumerWidget {
                     },
                   ),
                 ),
+
+                // Quick Templates 1-tap
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Text('Ghi nhanh 1 chạm', style: theme.textTheme.titleMedium),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => context.push('/quick-templates'),
+                      child: const Text('Quản lý'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                if (templates.isEmpty)
+                  Card(
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.bolt_rounded,
+                        color: theme.colorScheme.primary,
+                      ),
+                      title: const Text('Tạo mẫu chi tiêu nhanh'),
+                      subtitle: const Text(
+                        'Ghi Cà phê, Ăn trưa, Đổ xăng chỉ với 1 chạm.',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/quick-templates'),
+                    ),
+                  )
+                else
+                  SizedBox(
+                    height: 68,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: templates.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, index) {
+                        final t = templates[index];
+                        final cat = t.categoryId != null
+                            ? categoriesMap[t.categoryId]
+                            : null;
+                        return InkWell(
+                          onTap: () => triggerOneTapTemplate(context, ref, t),
+                          onLongPress: () => showQuickTemplateEditorSheet(
+                            context,
+                            existing: t,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.cardBackground,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: colors.subtleBorder),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CategoryIconBadge(
+                                  iconKey: cat?.iconKey ?? t.iconKey,
+                                  colorHex: cat?.colorHex ?? t.colorHex,
+                                  size: 36,
+                                  iconSize: 18,
+                                ),
+                                const SizedBox(width: 10),
+                                Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      t.title,
+                                      style: theme.textTheme.labelLarge,
+                                    ),
+                                    AmountText(
+                                      amount: t.isIncome ? t.amount : -t.amount,
+                                      hidden: hideBalance,
+                                      showPlusSign: true,
+                                      color: t.isIncome
+                                          ? colors.income
+                                          : colors.expense,
+                                      style: theme.textTheme.labelSmall,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
 
                 // Budgets Highlights
                 const SizedBox(height: 20),
